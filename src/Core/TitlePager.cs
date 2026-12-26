@@ -6,6 +6,7 @@ namespace Mx5500Lcd
 {
     // Splits a song title into pages that each fit the display width.
     // A page ends at the most natural break near an even share of the remaining width.
+    // Every title has at least one page: a title of nothing but spaces is one empty page.
     public static class TitlePager
     {
         const string Opening = "([{\u3010\uFF08\u300C\u300E\u3008\u300A";
@@ -15,6 +16,7 @@ namespace Mx5500Lcd
         {
             List<string> pages = new List<string>();
             string rest = title.Trim();
+            if (rest.Length == 0) pages.Add("");
             while (rest.Length > 0)
             {
                 int total = measure(rest);
@@ -52,10 +54,13 @@ namespace Mx5500Lcd
             return text.Substring(0, n).TrimEnd() + "\u2026";
         }
 
-        // How natural a page break is between rest[i-1] and rest[i].
+        // How natural a page break is between rest[i-1] and rest[i]: 0 = never, 1 = between two CJK characters,
+        // 2 = after a closing mark or before an opening one, 3 = at a space.
+        // Never before a closing mark or after an opening one: the mark stays with the word it belongs to.
         static int BreakQuality(string rest, int i)
         {
             if (rest[i - 1] == ' ' || rest[i] == ' ') return 3;
+            if (Closing.IndexOf(rest[i]) >= 0 || Opening.IndexOf(rest[i - 1]) >= 0) return 0;
             if (Closing.IndexOf(rest[i - 1]) >= 0 || Opening.IndexOf(rest[i]) >= 0) return 2;
             if (IsLatin(rest[i - 1]) && IsLatin(rest[i])) return 0;
             return 1;

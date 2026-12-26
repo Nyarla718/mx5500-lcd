@@ -75,3 +75,23 @@ public static partial class TitlePagerTests
             Check.Equal(0, page.Length % 2, "UTF-16 units on page \"" + page + "\"");
     }
 }
+
+public static partial class TitlePagerTests
+{
+    [Test]
+    public static void A_page_never_starts_with_a_closing_mark()
+    {
+        // Twelve full-width cells make two pages of six, and the even break falls right before the bracket.
+        // The break moves one character back, so the bracket stays with the word it closes.
+        Check.Sequence(new[] { "今天天氣真", "好】", "出門散步去" }, Split("今天天氣真好】出門散步去"));
+    }
+
+    [Test]
+    public static void A_title_of_only_spaces_is_one_empty_page()
+    {
+        // every title has a first page, so the screen always has one to show
+        List<string> pages = Split("   ");
+        Check.Equal(1, pages.Count, "page count");
+        Check.Equal("", pages[0], "the page");
+    }
+}

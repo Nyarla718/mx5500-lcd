@@ -9,16 +9,14 @@ namespace Mx5500Lcd.App
 {
     // The keyboard's three vendor HID collections (short 7-byte, long 20-byte and very long 46-byte reports),
     // which Windows exposes as three separate devices. No driver is needed.
-    public class Mx5500Device : IDisposable
+    // It only carries reports: what they mean is in the core (ScreenUpload, KeyboardLcd).
+    public class Mx5500Device : IKeyboardLink
     {
         const string HardwareId = "vid&0002046d_pid&b30b";
 
         class Channel { public FileStream Stream; public byte[] Buffer; public Task<int> Pending; }
 
         readonly List<Channel> channels = new List<Channel>();
-
-        // Reports that arrived while waiting for a reply to something else, such as "LCD page changed".
-        public readonly Queue<byte[]> Unhandled = new Queue<byte[]>();
 
         // Returns null when the keyboard is not connected.
         public static Mx5500Device Open()
@@ -70,32 +68,6 @@ namespace Mx5500Lcd.App
             byte[] report = new byte[count];
             Array.Copy(done.Buffer, report, count);
             return report;
-        }
-
-        // Waits for the keyboard's answer to a register request. Other reports are kept in Unhandled.
-        // Returns false on an error answer (sub id 0x8F) or when no answer arrives in time.
-        public bool WaitForReply(byte subId, byte register, int timeoutMs)
-        {
-            DateTime end = DateTime.UtcNow.AddMilliseconds(timeoutMs);
-            while (true)
-            {
-                int left = (int)(end - DateTime.UtcNow).TotalMilliseconds;
-                if (left <= 0) return false;
-                byte[] report = Read(left);
-                if (report == null) return false;
-                if (report.Length >= 4 && report[2] == subId && report[3] == register) return true;
-                if (report.Length >= 5 && report[2] == 0x8F && report[3] == subId && report[4] == register) return false;
-                Unhandled.Enqueue(report);
-            }
-        }
-
-        // Sends the reports from ScreenUpload.Build. True when the keyboard confirmed the new screen.
-        public bool Upload(List<byte[]> reports)
-        {
-            Write(reports[0]);
-            if (!WaitForReply(0x80, 0xA1, 1500)) return false;
-            for (int i = 1; i < reports.Count; i++) Write(reports[i]);
-            return WaitForReply(0x82, 0xA0, 3000);
         }
 
         public void Dispose()

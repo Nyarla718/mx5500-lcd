@@ -17,6 +17,8 @@ namespace Mx5500Lcd
     {
         public string Artist, Title;
         public int? Position, Duration;
+        // Whether the song has a progress line: the player says where it is and how long it is.
+        public bool Timed { get { return Position.HasValue && Duration.HasValue && Duration.Value > 0; } }
     }
 
     // Lays out the "now playing" screen for one page of the title.
@@ -24,18 +26,20 @@ namespace Mx5500Lcd
     {
         public const int Width = 100, Height = 40, MaxPages = 6;
         const int ArtistX = 7, TitleY = 11, ProgressY = 30, MarksY = 33;
-        // The keyboard has six LCD pages; this screen covers the second one.
-        const int LcdPages = 6, LcdPage = 2;
+        // The keyboard has six LCD pages; this screen covers the second one, the media page.
+        public const int LcdPage = 2;
+        const int LcdPages = 6;
 
+        // The pages of the track's title, always at least one.
         public static List<string> Pages(Track track, ITextPainter painter)
         {
             return TitlePager.Split(track.Title, delegate(string s) { return painter.Measure(s, TextStyle.Title); }, Width, MaxPages);
         }
 
-        public static Frame Render(Track track, int page, ITextPainter painter)
+        // pages: what Pages gave for this track. page: which of them to show; past the last shows the last.
+        public static Frame Render(Track track, IList<string> pages, int page, ITextPainter painter)
         {
             Frame frame = new Frame(Width, Height);
-            List<string> pages = Pages(track, painter);
             if (page >= pages.Count) page = pages.Count - 1;
 
             DrawPlayMark(frame);
@@ -45,8 +49,7 @@ namespace Mx5500Lcd
 
             // The elapsed time is not written out: a number that changes every second would have to be sent
             // every second, and the keyboard's radio would never rest. The progress line shows it instead.
-            bool timed = track.Position.HasValue && track.Duration.HasValue && track.Duration.Value > 0;
-            if (timed) DrawProgress(frame, track.Position.Value, track.Duration.Value);
+            if (track.Timed) DrawProgress(frame, track.Position.Value, track.Duration.Value);
 
             string text = pages[page];
             painter.Draw(frame, text, TextStyle.Title, (Width - painter.Measure(text, TextStyle.Title)) / 2, TitleY);
