@@ -68,7 +68,8 @@ What the keyboard accepts, and what it was seen not to do, is in [docs/protocol.
 - Japanese, Korean and Simplified Chinese titles fall back to a thinner font than Traditional Chinese and Latin ones. An emoji the font lacks shows as a box.
 - The positions of the picture and of the page indicator were set by eye on one keyboard.
 
-## Fonts and credits
+## Licence, fonts and credits
 
+- The code is under the MIT License ([LICENSE](LICENSE)).
 - The artist line is Fusion Pixel 10 px, in `fonts\` under the SIL Open Font License (`fonts\OFL.txt`). The title is Microsoft JhengHei Bold, which comes with Windows.
 - The screen upload is the MX5000's, worked out by the mx5000tools project; the MX5500 accepts it too.
