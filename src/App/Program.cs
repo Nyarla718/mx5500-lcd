@@ -47,8 +47,6 @@ namespace Mx5500Lcd.App
                 Stopwatch clock = Stopwatch.StartNew();
                 Mx5500Device device = null;
                 Director director = null;
-                string pagedSong = null;
-                int pageCount = 1;
                 bool waiting = false;
                 // The upload whose data the keyboard holds, so that a change can be sent as its changed part only.
                 // Null when that is not known: at the start, after another LCD page, a clear or a failed upload.
@@ -68,7 +66,7 @@ namespace Mx5500Lcd.App
                             continue;
                         }
                         waiting = false;
-                        director = new Director();   // a keyboard that reconnects shows none of our screens
+                        director = new Director(painter);   // a keyboard that reconnects shows none of our screens
                         onKeyboard = null;
                         Log("keyboard connected");
                     }
@@ -94,25 +92,15 @@ namespace Mx5500Lcd.App
                         try { track = MediaReader.Current(); }
                         catch (Exception e) { Log("media session: " + e.Message); }
 
-                        if (track != null)
-                        {
-                            string song = track.Artist + "\n" + track.Title;
-                            if (song != pagedSong)
-                            {
-                                pagedSong = song;
-                                pageCount = NowPlayingScreen.Pages(track, painter).Count;
-                            }
-                        }
-
-                        Decision decision = director.Tick(clock.Elapsed.TotalSeconds, track, pageCount);
+                        Decision decision = director.Tick(clock.Elapsed.TotalSeconds, track);
                         if (decision.Action == DirectorAction.Show)
                         {
-                            List<byte[]> screen = ScreenUpload.Build(NowPlayingScreen.Render(track, decision.Page, painter));
+                            List<byte[]> screen = ScreenUpload.Build(NowPlayingScreen.Render(track, decision.Pages, decision.Page, painter));
                             List<byte[]> reports = ScreenUpload.Changes(onKeyboard, screen);
                             bool ok = reports.Count == 0 || device.Upload(reports);
                             onKeyboard = ok ? screen : null;
                             // one line for each page of each song, not one for every refresh of its progress line
-                            string line = (decision.Page + 1) + "/" + pageCount + "  " + track.Artist + " / " + track.Title;
+                            string line = (decision.Page + 1) + "/" + decision.Pages.Count + "  " + track.Artist + " / " + track.Title;
                             if (!ok) Log("NOT CONFIRMED " + line);
                             else if (line != logged) Log("shown " + line);
                             logged = line;
@@ -168,7 +156,7 @@ namespace Mx5500Lcd.App
                 Console.WriteLine(track.Artist + " / " + track.Title);
                 Console.WriteLine("pages: " + string.Join(" | ", pages));
                 Console.WriteLine(track.Duration.HasValue ? "position " + track.Position + " of " + track.Duration + " s" : "no timeline (live)");
-                Frame frame = NowPlayingScreen.Render(track, page, painter);
+                Frame frame = NowPlayingScreen.Render(track, pages, page, painter);
                 for (int y = 0; y < frame.Height; y++)
                 {
                     char[] row = new char[frame.Width];

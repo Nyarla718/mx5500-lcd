@@ -30,6 +30,11 @@ public static partial class NowPlayingScreenTests
         return t;
     }
 
+    static Frame Render(Track track, int page, ITextPainter painter)
+    {
+        return NowPlayingScreen.Render(track, NowPlayingScreen.Pages(track, painter), page, painter);
+    }
+
     static string Row(Frame frame, int y)
     {
         char[] c = new char[frame.Width];
@@ -41,7 +46,7 @@ public static partial class NowPlayingScreenTests
     public static void Page_marks_sit_centred_under_the_progress_line_with_the_current_page_as_a_bar()
     {
         // three pages, showing the second: square, bar, square = 3 + 3 + 7 + 3 + 3 = 19 wide, so it starts at 40
-        Frame frame = NowPlayingScreen.Render(Song("周杰倫", "說好不哭 (with 五月天阿信)", null, null), 1, new RecordingPainter());
+        Frame frame = Render(Song("周杰倫", "說好不哭 (with 五月天阿信)", null, null), 1, new RecordingPainter());
         string expected = new string('.', 40) + "###...#######...###" + new string('.', 41);
         for (int y = 33; y <= 35; y++) Check.Equal(expected, Row(frame, y), "row " + y);
         Check.Equal(new string('.', 100), Row(frame, 32), "row above the marks");
@@ -55,7 +60,7 @@ public static partial class NowPlayingScreenTests
     public static void The_current_page_of_the_title_is_drawn_centred_under_the_artist()
     {
         RecordingPainter painter = new RecordingPainter();
-        NowPlayingScreen.Render(Song("周杰倫", "說好不哭 (with 五月天阿信)", null, null), 1, painter);
+        Render(Song("周杰倫", "說好不哭 (with 五月天阿信)", null, null), 1, painter);
         // "(with" is 40 wide, so it starts at (100 - 40) / 2; the artist sits right of the play mark
         Check.Sequence(new[] { "Artist \"周杰倫\" at 7,0", "Title \"(with\" at 30,11" }, painter.Drawn, "text drawn");
     }
@@ -68,7 +73,7 @@ public static partial class NowPlayingScreenTests
     {
         // 61 of 244 seconds is a quarter: 25 of the 100 columns
         RecordingPainter painter = new RecordingPainter();
-        Frame frame = NowPlayingScreen.Render(Song("五月天", "後來的我們", 61, 244), 0, painter);
+        Frame frame = Render(Song("五月天", "後來的我們", 61, 244), 0, painter);
         string dotted = string.Concat(System.Linq.Enumerable.Repeat(".#", 37));   // columns 25..98, lit on even columns
         Check.Equal(new string('#', 25) + new string('.', 75), Row(frame, 30), "upper row");
         Check.Equal(new string('#', 25) + dotted + ".", Row(frame, 31), "lower row");
@@ -84,7 +89,7 @@ public static partial class NowPlayingScreenTests
     {
         // room for the artist: 100 - 7 (play mark) = 93, so ten letters and the ellipsis (88)
         RecordingPainter painter = new RecordingPainter();
-        NowPlayingScreen.Render(Song("OfficialChannelName", "後來的我們", 61, 244), 0, painter);
+        Render(Song("OfficialChannelName", "後來的我們", 61, 244), 0, painter);
         Check.True(painter.Drawn.Contains("Artist \"OfficialCh\u2026\" at 7,0"), "artist cut to fit: " + string.Join(" | ", painter.Drawn));
     }
 }
@@ -95,7 +100,7 @@ public static partial class NowPlayingScreenTests
     public static void A_live_stream_with_a_short_title_shows_no_progress_and_no_page_marks()
     {
         RecordingPainter painter = new RecordingPainter();
-        Frame frame = NowPlayingScreen.Render(Song("夜桜やえch.", "雑談配信", 0, -1), 0, painter);
+        Frame frame = Render(Song("夜桜やえch.", "雑談配信", 0, -1), 0, painter);
         for (int y = 28; y < 37; y++) Check.Equal(new string('.', 100), Row(frame, y), "row " + y);
         Check.Sequence(new[] { "Artist \"夜桜やえch.\" at 7,0", "Title \"雑談配信\" at 18,11" }, painter.Drawn, "text drawn");
     }
@@ -116,7 +121,7 @@ public static partial class NowPlayingScreenTests
         // The keyboard draws six ticks along the bottom of every page, 18 dots apart, and a 3x3 block for the page on show.
         // Ours is the second page. Set by eye against the keyboard's own pages: ticks at picture columns 4, 40, 58, 76, 94,
         // and the block in columns 20 to 22: it grows to the left of its own tick's column, 22, not around it.
-        Frame frame = NowPlayingScreen.Render(Song("夜桜やえch.", "雑談配信", 0, -1), 0, new RecordingPainter());
+        Frame frame = Render(Song("夜桜やえch.", "雑談配信", 0, -1), 0, new RecordingPainter());
         Check.Equal(Lit(20, 21, 22), Row(frame, 37), "row 37: only the block");
         Check.Equal(Lit(4, 20, 21, 22, 40, 58, 76, 94), Row(frame, 38), "row 38");
         Check.Equal(Lit(4, 20, 21, 22, 40, 58, 76, 94), Row(frame, 39), "row 39");

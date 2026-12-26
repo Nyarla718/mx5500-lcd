@@ -24,18 +24,20 @@ namespace Mx5500Lcd
     {
         public const int Width = 100, Height = 40, MaxPages = 6;
         const int ArtistX = 7, TitleY = 11, ProgressY = 30, MarksY = 33;
-        // The keyboard has six LCD pages; this screen covers the second one.
-        const int LcdPages = 6, LcdPage = 2;
+        // The keyboard has six LCD pages; this screen covers the second one, the media page.
+        public const int LcdPage = 2;
+        const int LcdPages = 6;
 
+        // The pages of the track's title, always at least one.
         public static List<string> Pages(Track track, ITextPainter painter)
         {
             return TitlePager.Split(track.Title, delegate(string s) { return painter.Measure(s, TextStyle.Title); }, Width, MaxPages);
         }
 
-        public static Frame Render(Track track, int page, ITextPainter painter)
+        // pages: what Pages gave for this track. page: which of them to show; past the last shows the last.
+        public static Frame Render(Track track, IList<string> pages, int page, ITextPainter painter)
         {
             Frame frame = new Frame(Width, Height);
-            List<string> pages = Pages(track, painter);
             if (page >= pages.Count) page = pages.Count - 1;
 
             DrawPlayMark(frame);
