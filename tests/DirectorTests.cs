@@ -104,3 +104,57 @@ public static partial class DirectorTests
         Check.Sequence(new[] { "0.0:0", "1.5:clear", "5.5:0" }, sent);
     }
 }
+
+public static partial class DirectorTests
+{
+    [Test]
+    public static void A_song_whose_length_the_player_gives_as_nothing_is_not_sent_again()
+    {
+        // the screen draws no progress line for it, so there is nothing new to see
+        Track song = Song("short", -1);
+        Check.Sequence(new[] { "0.0:0" }, Sent(NewDirector(), song, 0, 30));
+    }
+
+    [Test]
+    public static void A_screen_the_keyboard_did_not_confirm_is_sent_again()
+    {
+        Director director = NewDirector();
+        List<string> sent = Sent(director, Song("short", null), 0, 0);     // 0.0:0, and the keyboard does not confirm it
+        director.NotConfirmed();
+        sent.AddRange(Sent(director, Song("short", null), 0.5, 3));        // sent again, once
+        Check.Sequence(new[] { "0.0:0", "0.5:0" }, sent);
+    }
+
+    [Test]
+    public static void A_clear_the_keyboard_did_not_confirm_is_sent_again()
+    {
+        Director director = NewDirector();
+        List<string> sent = Sent(director, Song("short", null), 0, 0);     // 0.0:0
+        sent.AddRange(Sent(director, null, 0.5, 0.5));                     // 0.5:clear, and the keyboard does not confirm it
+        director.NotConfirmed();
+        sent.AddRange(Sent(director, null, 1, 3));                         // cleared again, once
+        Check.Sequence(new[] { "0.0:0", "0.5:clear", "1.0:clear" }, sent);
+    }
+
+    [Test]
+    public static void A_keyboard_that_reconnects_gets_the_song_again()
+    {
+        Director director = NewDirector();
+        List<string> sent = Sent(director, Song("short", null), 0, 1);     // 0.0:0
+        director.Reconnected();
+        sent.AddRange(Sent(director, Song("short", null), 1.5, 3));
+        Check.Sequence(new[] { "0.0:0", "1.5:0" }, sent);
+    }
+
+    [Test]
+    public static void A_keyboard_that_reconnects_is_taken_to_be_on_the_LCD_page_it_last_reported()
+    {
+        Director director = NewDirector();
+        director.LcdPageChanged(6);
+        director.Reconnected();
+        List<string> sent = Sent(director, Song("short", null), 0, 3);     // still on page 6: nothing
+        director.LcdPageChanged(2);
+        sent.AddRange(Sent(director, Song("short", null), 3.5, 4));
+        Check.Sequence(new[] { "3.5:0" }, sent);
+    }
+}

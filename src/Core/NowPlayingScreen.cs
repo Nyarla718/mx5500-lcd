@@ -17,6 +17,8 @@ namespace Mx5500Lcd
     {
         public string Artist, Title;
         public int? Position, Duration;
+        // Whether the song has a progress line: the player says where it is and how long it is.
+        public bool Timed { get { return Position.HasValue && Duration.HasValue && Duration.Value > 0; } }
     }
 
     // Lays out the "now playing" screen for one page of the title.
@@ -47,8 +49,7 @@ namespace Mx5500Lcd
 
             // The elapsed time is not written out: a number that changes every second would have to be sent
             // every second, and the keyboard's radio would never rest. The progress line shows it instead.
-            bool timed = track.Position.HasValue && track.Duration.HasValue && track.Duration.Value > 0;
-            if (timed) DrawProgress(frame, track.Position.Value, track.Duration.Value);
+            if (track.Timed) DrawProgress(frame, track.Position.Value, track.Duration.Value);
 
             string text = pages[page];
             painter.Draw(frame, text, TextStyle.Title, (Width - painter.Measure(text, TextStyle.Title)) / 2, TitleY);

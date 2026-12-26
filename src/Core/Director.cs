@@ -26,7 +26,8 @@ namespace Mx5500Lcd
         const double RefreshSeconds = 10;
 
         readonly ITextPainter painter;
-        string shown;         // the song on the LCD, null when it shows none of ours
+        string shown;         // the song the keyboard confirmed on the LCD, null when none
+        bool ours;            // the LCD shows a screen of ours, or may: one that was not confirmed counts
         List<string> pages;   // the pages of its title, split once when the song is first seen
         int page;             // the page of its title on the LCD
         int turnsLeft;        // page turns still to make before resting on the first page
@@ -43,8 +44,15 @@ namespace Mx5500Lcd
         public void LcdPageChanged(int lcdPage)
         {
             onMediaPage = lcdPage == NowPlayingScreen.LcdPage;
-            shown = null;
+            shown = null; ours = false;
         }
+
+        // The keyboard did not confirm what the last Tick decided. The next Tick decides it again.
+        public void NotConfirmed() { shown = null; ours = true; }
+
+        // The keyboard came back after being lost. It shows none of our screens then,
+        // and it is taken to be on the LCD page it last reported: it reports a page only when one is turned.
+        public void Reconnected() { shown = null; ours = false; }
 
         // now: seconds since the program started. track: null when nothing is playing.
         public Decision Tick(double now, Track track)
@@ -52,14 +60,14 @@ namespace Mx5500Lcd
             if (!onMediaPage) return Decision.Nothing;
             if (track == null)
             {
-                if (shown == null) return Decision.Nothing;
-                shown = null;
+                if (!ours) return Decision.Nothing;
+                shown = null; ours = false;
                 return Decision.Clear;
             }
             string song = track.Artist + "\n" + track.Title;
             if (song != shown)
             {
-                shown = song; page = 0; lastTurn = now; lastSend = now;
+                shown = song; ours = true; page = 0; lastTurn = now; lastSend = now;
                 pages = NowPlayingScreen.Pages(track, painter);
                 // every page twice, then one more turn back to the first
                 turnsLeft = pages.Count > 1 ? pages.Count * Rounds : 0;
@@ -71,7 +79,7 @@ namespace Mx5500Lcd
                 return Decision.Show(pages, page);
             }
             // the same page again so the progress line moves; a live stream has no length and no line
-            if (track.Duration.HasValue && now - lastSend >= RefreshSeconds)
+            if (track.Timed && now - lastSend >= RefreshSeconds)
             {
                 lastSend = now;
                 return Decision.Show(pages, page);
