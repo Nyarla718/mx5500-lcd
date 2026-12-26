@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MX5500 LCD：大字標題的跑馬燈與分頁</title>
+<style>
+  :root {
+    --page: #141516; --card: #1d1f21; --line: #2c2f33; --text: #e8e6e1; --muted: #9a9890;
+    --accent: #f08a3c; --lcd-bg: #cdcec7; --lcd-on: #30332f; --lcd-off: #c3c4bc;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text);
+    font: 15px/1.6 "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif; }
+  main { max-width: 1360px; margin: 0 auto; padding: 32px 24px 64px; }
+  h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: .02em; }
+  .lede { color: var(--muted); margin: 0 0 24px; max-width: 72ch; }
+  .bar { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; margin-bottom: 28px;
+    padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+  .bar .label { color: var(--muted); font-size: 13px; }
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+  .right { margin-left: auto; }
+  button { font: inherit; color: var(--text); background: #26292c; border: 1px solid var(--line);
+    padding: 6px 12px; border-radius: 7px; cursor: pointer; }
+  button:hover { border-color: #4a4e53; }
+  button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #1a1208; font-weight: 600; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); gap: 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+  .card h2 { font-size: 18px; margin: 14px 0 4px; display: flex; align-items: baseline; gap: 10px; }
+  .card h2 .id { color: var(--accent); font-size: 22px; font-weight: 700; }
+  .card p { margin: 0 0 8px; color: var(--muted); }
+  .facts { margin: 10px 0 0; padding: 0; list-style: none; font-size: 13px; }
+  .facts li { display: flex; gap: 8px; padding: 3px 0; border-top: 1px solid var(--line); }
+  .facts .k { color: var(--muted); flex: none; width: 6em; }
+  .bezel { background: linear-gradient(#0c0c0d, #18191a); border-radius: 10px; padding: 16px 18px;
+    box-shadow: inset 0 1px 0 #2f3033, 0 6px 18px #0008; display: flex; align-items: center; gap: 10px; }
+  .panel { flex: 1; background: var(--lcd-bg); padding: 7px 4px; border-radius: 2px; box-shadow: inset 0 0 14px #0003; line-height: 0; }
+  canvas { width: 100%; height: auto; image-rendering: pixelated; display: block; }
+  .seg-icon { width: 14px; height: 16px; border: 1px solid #5d605b; color: #5d605b; font: 700 11px/14px Arial, sans-serif; text-align: center; flex: none; }
+  body.plain .panel { background: #fff; }
+  .now { margin-top: 10px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  footer { margin-top: 32px; color: var(--muted); font-size: 13px; max-width: 80ch; }
+  footer li { margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>大字標題（B）：跑馬燈與分頁</h1>
+  <p class="lede">這頁的動畫速度不是隨便設的，是鍵盤實際量到的更新速度：送一張完整畫面約 1 秒，只送標題那一條約半秒。所以跑馬燈是一格一格跳的，不是平滑滑動。每一格都是實際要送到鍵盤的 100×40 點陣。</p>
+
+  <div class="bar">
+    <span class="label">範例歌曲</span>
+    <div class="seg" id="samples"></div>
+    <div class="seg right">
+      <button id="pause" aria-pressed="false">暫停動畫</button>
+      <button id="plain" aria-pressed="false">純黑白檢視</button>
+    </div>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <footer>
+    <ul>
+      <li>標題放得進一行時不會動，直接置中顯示。</li>
+      <li>跑馬燈在開頭和結尾各停兩格，再回到開頭。</li>
+      <li>畫面每更新一次，鍵盤的無線電就要醒來收資料。一直跑會比較耗電池，所以實際程式可以設成換歌後跑幾輪就停在開頭，這個之後再決定。</li>
+      <li>右側的「A」是鍵盤面板上固定的圖示，不屬於點陣區。</li>
+    </ul>
+  </footer>
+</main>
+
+<script>
+const DATA = /*DATA*/null;
+const VARIANTS = [
+  { id: 'M3', name: '跳躍式跑馬燈（研究建議）', ms: 1000, kind: 'marquee',
+    desc: '每次往左跳大約半個畫面（三個中文字），保留另一半當作上下文，英文不會從單字中間切開。更新次數跟 M1 一樣是每秒一次，但每次帶進三個新字，閱讀速度是 M1 的三倍。',
+    facts: [['更新速度', '每秒 1 格，每格前進約 3 個字'], ['閱讀速度', '約每分鐘 180 字（M1 只有 60 字）'], ['版面', '演出者、標題、時間、進度條都在']] },
+  { id: 'M1', name: '逐字跑馬燈', ms: 1000, kind: 'marquee',
+    desc: '保留完整版面：上方演出者，下方時間和進度條。標題每秒往左跳一個字。',
+    facts: [['更新速度', '每秒 1 格（實測每張 0.8 至 1.0 秒）'], ['版面', '演出者、標題、時間、進度條都在'], ['耗電', '播放中每秒送 15 個封包']] },
+  { id: 'M2', name: '快速跑馬燈', ms: 500, kind: 'marquee',
+    desc: '只送標題那一條，資料量少一半以上，所以可以每秒跳兩個字。代價是畫面上只剩標題，沒有演出者和進度。',
+    facts: [['更新速度', '每秒 2 格（實測每張約 0.5 秒）'], ['版面', '只有標題'], ['耗電', '播放中每秒送 16 個封包']] },
+  { id: 'B1', name: '分頁（底部頁點）', ms: 2500, kind: 'pages',
+    desc: '不捲動，改成整頁切換，在括號和空格處斷開。底部的長條是目前這一頁，小方點是其他頁。',
+    facts: [['更新速度', '每 2.5 秒換一頁'], ['版面', '演出者、標題、進度線、頁點'], ['耗電', '最省，約每 2.5 秒才送一次']] },
+];
+let sample = 0, plain = false, paused = false, clock = 0;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const views = [];
+
+function paint(canvas, rows, scale) {
+  const w = DATA.w, h = DATA.h;
+  canvas.width = w * scale; canvas.height = h * scale;
+  const g = canvas.getContext('2d');
+  const bg = plain ? '#ffffff' : css('--lcd-bg'), on = plain ? '#000000' : css('--lcd-on'), off = plain ? '#ffffff' : css('--lcd-off');
+  g.fillStyle = bg; g.fillRect(0, 0, canvas.width, canvas.height);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    g.fillStyle = rows[y][x] === '1' ? on : off;
+    g.fillRect(x * scale, y * scale, scale - 1, scale - 1);
+  }
+}
+
+// marquee: hold the first and the last step for two beats; pages: plain cycle
+function sequence(v, n) {
+  if (n === 1) return [0];
+  if (v.kind === 'pages') return [...Array(n).keys()];
+  return [0, 0, ...Array.from({ length: n - 1 }, (_, i) => i + 1), n - 1, n - 1];
+}
+
+function build() {
+  document.body.classList.toggle('plain', plain);
+  const grid = document.getElementById('grid');
+  grid.textContent = ''; views.length = 0;
+  for (const v of VARIANTS) {
+    const frames = DATA.frames[v.id][sample];
+    const card = document.createElement('section'); card.className = 'card';
+    const bezel = document.createElement('div'); bezel.className = 'bezel';
+    const panel = document.createElement('div'); panel.className = 'panel';
+    const cv = document.createElement('canvas'); cv.setAttribute('role', 'img');
+    panel.append(cv);
+    const icon = document.createElement('div'); icon.className = 'seg-icon'; icon.textContent = 'A';
+    bezel.append(panel, icon);
+    const now = document.createElement('div'); now.className = 'now';
+    const h2 = document.createElement('h2');
+    const id = document.createElement('span'); id.className = 'id'; id.textContent = v.id;
+    h2.append(id, document.createTextNode(v.name));
+    const p = document.createElement('p'); p.textContent = v.desc;
+    const facts = document.createElement('ul'); facts.className = 'facts';
+    for (const [k, val] of v.facts) {
+      const li = document.createElement('li');
+      const ks = document.createElement('span'); ks.className = 'k'; ks.textContent = k;
+      const vs = document.createElement('span'); vs.textContent = val;
+      li.append(ks, vs); facts.append(li);
+    }
+    card.append(bezel, now, h2, p, facts);
+    grid.append(card);
+    views.push({ v, frames, seq: sequence(v, frames.length), cv, now, last: -1 });
+  }
+  show(true);
+}
+
+function show(force) {
+  for (const view of views) {
+    const { v, frames, seq, cv, now } = view;
+    const i = seq[Math.floor(clock / v.ms) % seq.length];
+    if (!force && i === view.last) continue;
+    view.last = i;
+    paint(cv, frames[i], 6);
+    const unit = v.kind === 'pages' ? '頁' : '格';
+    cv.setAttribute('aria-label', '版面 ' + v.id + ' 第 ' + (i + 1) + ' ' + unit + '，共 ' + frames.length + ' ' + unit);
+    now.textContent = frames.length > 1 ? '第 ' + (i + 1) + ' / ' + frames.length + ' ' + unit : '標題放得下，不需要動';
+  }
+}
+
+const seg = document.getElementById('samples');
+DATA.samples.forEach((s, i) => {
+  const b = document.createElement('button');
+  b.textContent = s.artist + '：' + s.title;
+  b.setAttribute('aria-pressed', String(i === sample));
+  b.onclick = () => { sample = i; clock = 0; [...seg.children].forEach((c, j) => c.setAttribute('aria-pressed', String(j === i))); build(); };
+  seg.append(b);
+});
+const pauseBtn = document.getElementById('pause');
+pauseBtn.onclick = () => { paused = !paused; pauseBtn.setAttribute('aria-pressed', String(paused)); };
+const plainBtn = document.getElementById('plain');
+plainBtn.onclick = () => { plain = !plain; plainBtn.setAttribute('aria-pressed', String(plain)); build(); };
+setInterval(() => { if (!paused) { clock += 100; show(false); } }, 100);
+build();
+</script>
+</body>
+</html>
