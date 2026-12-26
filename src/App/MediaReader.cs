@@ -6,12 +6,12 @@ namespace Mx5500Lcd.App
 {
     // Reads what is playing from Windows' media sessions (the same source as the volume flyout):
     // browsers, Spotify and most players publish there.
-    public static class MediaReader
+    public class MediaReader : IMediaSource
     {
-        static GlobalSystemMediaTransportControlsSessionManager manager;
+        GlobalSystemMediaTransportControlsSessionManager manager;
 
-        // Null when nothing is playing.
-        public static Track Current()
+        // Null when nothing is playing. Throws when Windows does not answer.
+        public Track Current()
         {
             if (manager == null) manager = Wait(GlobalSystemMediaTransportControlsSessionManager.RequestAsync());
             GlobalSystemMediaTransportControlsSession session = manager.GetCurrentSession();

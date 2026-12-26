@@ -32,7 +32,7 @@ namespace Mx5500Lcd.App
             Console.WriteLine(DateTime.Now.ToString("HH:mm:ss") + "  " + text);
         }
 
-        // The loop is thin on purpose: Director decides what goes to the keyboard and when.
+        // SongDisplay does the work; this gives it the real keyboard, player, font and clock.
         static int Run()
         {
             bool first;
@@ -44,91 +44,14 @@ namespace Mx5500Lcd.App
                 bool stop = false;
                 Console.CancelKeyPress += delegate(object sender, ConsoleCancelEventArgs e) { e.Cancel = true; stop = true; };
 
+                SongDisplay display = new SongDisplay(delegate { return Mx5500Device.Open(); }, new MediaReader(), painter, Log);
                 Stopwatch clock = Stopwatch.StartNew();
-                Mx5500Device device = null;
-                Director director = null;
-                bool waiting = false;
-                // The upload whose data the keyboard holds, so that a change can be sent as its changed part only.
-                // Null when that is not known: at the start, after another LCD page, a clear or a failed upload.
-                List<byte[]> onKeyboard = null;
-                string logged = null;
-
                 while (!stop)
                 {
-                    if (device == null)
-                    {
-                        device = Mx5500Device.Open();
-                        if (device == null)
-                        {
-                            if (!waiting) Log("waiting for the keyboard");
-                            waiting = true;
-                            Thread.Sleep(3000);
-                            continue;
-                        }
-                        waiting = false;
-                        director = new Director(painter);   // a keyboard that reconnects shows none of our screens
-                        onKeyboard = null;
-                        Log("keyboard connected");
-                    }
-
-                    try
-                    {
-                        // Reading is also the pause between ticks.
-                        byte[] report = device.Read(500);
-                        if (report != null) device.Unhandled.Enqueue(report);
-                        while (device.Unhandled.Count > 0)
-                        {
-                            byte[] r = device.Unhandled.Dequeue();
-                            // 10 00 0B 00 <page>: the LCD turned to another page
-                            if (r.Length >= 5 && r[2] == 0x0B)
-                            {
-                                director.LcdPageChanged(r[4]);
-                                onKeyboard = null;
-                                Log("LCD page " + r[4]);
-                            }
-                        }
-
-                        Track track = null;
-                        try { track = MediaReader.Current(); }
-                        catch (Exception e) { Log("media session: " + e.Message); }
-
-                        Decision decision = director.Tick(clock.Elapsed.TotalSeconds, track);
-                        if (decision.Action == DirectorAction.Show)
-                        {
-                            List<byte[]> screen = ScreenUpload.Build(NowPlayingScreen.Render(track, decision.Pages, decision.Page, painter));
-                            List<byte[]> reports = ScreenUpload.Changes(onKeyboard, screen);
-                            bool ok = reports.Count == 0 || device.Upload(reports);
-                            onKeyboard = ok ? screen : null;
-                            // one line for each page of each song, not one for every refresh of its progress line
-                            string line = (decision.Page + 1) + "/" + decision.Pages.Count + "  " + track.Artist + " / " + track.Title;
-                            if (!ok) Log("NOT CONFIRMED " + line);
-                            else if (line != logged) Log("shown " + line);
-                            logged = line;
-                        }
-                        else if (decision.Action == DirectorAction.Clear)
-                        {
-                            bool ok = device.Upload(ScreenUpload.BuildClear());
-                            onKeyboard = null;
-                            logged = null;
-                            Log(ok ? "cleared" : "clear NOT CONFIRMED");
-                        }
-                    }
-                    catch (Exception e)
-                    {
-                        // The keyboard went to sleep, out of range or was switched off.
-                        Exception inner = e.InnerException ?? e;
-                        Log("keyboard lost: " + inner.Message);
-                        device.Dispose();
-                        device = null;
-                        Thread.Sleep(2000);
-                    }
+                    int rest = display.Step(clock.Elapsed.TotalSeconds);
+                    if (rest > 0) Thread.Sleep(rest);
                 }
-
-                if (device != null)
-                {
-                    try { device.Upload(ScreenUpload.BuildClear()); } catch (Exception) { }
-                    device.Dispose();
-                }
+                display.Close();
                 Log("stopped");
                 return 0;
             }
@@ -139,7 +62,7 @@ namespace Mx5500Lcd.App
             using (Mx5500Device device = Mx5500Device.Open())
             {
                 if (device == null) { Console.WriteLine("keyboard not found"); return 3; }
-                bool confirmed = device.Upload(ScreenUpload.BuildClear());
+                bool confirmed = new KeyboardLcd(device).Clear();
                 Console.WriteLine(confirmed ? "keyboard confirmed the empty screen" : "keyboard did not confirm");
                 return confirmed ? 0 : 4;
             }
@@ -147,7 +70,7 @@ namespace Mx5500Lcd.App
 
         static int Show(int page)
         {
-            Track track = MediaReader.Current();
+            Track track = new MediaReader().Current();
             if (track == null) { Console.WriteLine("nothing is playing"); return 2; }
 
             using (GdiTextPainter painter = new GdiTextPainter(FontFolder()))
@@ -155,7 +78,7 @@ namespace Mx5500Lcd.App
                 List<string> pages = NowPlayingScreen.Pages(track, painter);
                 Console.WriteLine(track.Artist + " / " + track.Title);
                 Console.WriteLine("pages: " + string.Join(" | ", pages));
-                Console.WriteLine(track.Duration.HasValue ? "position " + track.Position + " of " + track.Duration + " s" : "no timeline (live)");
+                Console.WriteLine(track.Timed ? "position " + track.Position + " of " + track.Duration + " s" : "no timeline (live)");
                 Frame frame = NowPlayingScreen.Render(track, pages, page, painter);
                 for (int y = 0; y < frame.Height; y++)
                 {
@@ -166,7 +89,7 @@ namespace Mx5500Lcd.App
                 using (Mx5500Device device = Mx5500Device.Open())
                 {
                     if (device == null) { Console.WriteLine("keyboard not found"); return 3; }
-                    bool confirmed = device.Upload(ScreenUpload.Build(frame));
+                    bool confirmed = new KeyboardLcd(device).Show(frame);
                     Console.WriteLine(confirmed ? "keyboard confirmed the screen" : "keyboard did not confirm the screen");
                     return confirmed ? 0 : 4;
                 }
